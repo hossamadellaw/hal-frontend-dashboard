@@ -60,8 +60,8 @@ final class HAL_Frontend_Dashboard_Settings_Repository {
 	/**
 	 * OEB/1 (H1 §3): rich editor modes — an independent sibling key of
 	 * ai_preference and not a member of FEATURES (the FEATURES contract is
-	 * purely logical and must not be broken). The embed default = today's
-	 * behavior verbatim (fail-closed) until an explicit owner decision.
+	 * purely logical and must not be broken). v1.2.0 (sequence 25, owner
+	 * decision): the official default (fail-closed) replaces the old embed default; keys unchanged.
 	 */
 	const EDITOR_MODES = array( 'official', 'embed', 'off' );
 
@@ -145,10 +145,10 @@ final class HAL_Frontend_Dashboard_Settings_Repository {
 		}
 
 		// OEB/1 (H1 §3): fail-closed rich editor mode normalization — an
-		// absent key or any value outside EDITOR_MODES returns embed (the
-		// ai_preference normalization pattern above): upgrading changes
-		// nothing for any site before an explicit owner decision.
-		$editor_mode = 'embed';
+		// absent key or any value outside EDITOR_MODES returns official
+		// (v1.2.0, sequence 25: same ai_preference pattern; a stored explicit
+		// mode still passes through unchanged via the strict allowlist).
+		$editor_mode = 'official';
 		if ( isset( $stored['rich_editor_mode'] ) && in_array( $stored['rich_editor_mode'], self::EDITOR_MODES, true ) ) {
 			$editor_mode = (string) $stored['rich_editor_mode'];
 		}
@@ -226,7 +226,7 @@ final class HAL_Frontend_Dashboard_Settings_Repository {
 
 	/**
 	 * OEB/1 (H1 §3): the raw normalized mode of the sibling
-	 * rich_editor_mode key — absent/corrupt is normalized to embed in
+	 * rich_editor_mode key — absent/corrupt is normalized to official in
 	 * get_all() (fail-closed); the get_ai_preference pattern.
 	 */
 	public static function get_rich_editor_mode(): string {

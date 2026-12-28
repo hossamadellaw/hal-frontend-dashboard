@@ -673,11 +673,11 @@ final class HAL_Frontend_Dashboard_Admin_Controller {
 											<option value="<?php echo esc_attr( $editor_mode ); ?>" <?php selected( HAL_Frontend_Dashboard_Settings_Repository::get_rich_editor_mode(), $editor_mode ); ?>><?php echo esc_html( $editor_mode ); ?></option>
 										<?php endforeach; ?>
 									</select>
-									<?php // v1.1.1 (W5): the three-mode description with the verbatim contract texts — display only with no new logic: the smart default already exists (repository: fail-closed embed on absence/corruption, and off is forced when rich_editor is disabled). ?>
-									<p class="description"><?php echo esc_html( __( 'Adds an Open-Editor button (admins) that opens the official WordPress editor in a window and syncs edits back.', 'hal-frontend-dashboard' ) ); ?></p>
-									<p class="description"><?php echo esc_html( __( 'Shows the official WordPress block editor embedded inside the article forms (default).', 'hal-frontend-dashboard' ) ); ?></p>
+									<?php // v1.1.1 (W5): the three-mode description with the verbatim contract texts — display only with no new logic: the smart default already exists (repository: fail-closed official on absence/corruption since v1.2.0, and off is forced when rich_editor is disabled). ?>
+									<p class="description"><?php echo esc_html( __( 'Adds an Open-Editor button (anyone who can edit the article) that opens the official WordPress editor in a window and syncs edits back.', 'hal-frontend-dashboard' ) ); ?></p>
+									<p class="description"><?php echo esc_html( __( 'Shows the official WordPress block editor embedded inside the article forms.', 'hal-frontend-dashboard' ) ); ?></p>
 									<p class="description"><?php echo esc_html( __( 'Uses the plain text field only — no rich editor packages are loaded.', 'hal-frontend-dashboard' ) ); ?></p>
-									<p class="description"><?php echo esc_html( __( 'Default: embed — chosen automatically until you change it here.', 'hal-frontend-dashboard' ) ); ?></p>
+									<p class="description"><?php echo esc_html( __( 'Default: official — chosen automatically until you change it here.', 'hal-frontend-dashboard' ) ); ?></p>
 									<p class="description"><?php echo esc_html( __( 'You can override at any time; the Rich editor checkbox must stay on for either mode.', 'hal-frontend-dashboard' ) ); ?></p>
 								</td>
 							</tr>

@@ -812,10 +812,10 @@ function w15_mode( string $mode, array $args, string $project ): void {
 				'the Features tab renders exactly 17 description paragraphs (12 feature texts + the 5 editor-mode literals — keys without a text render none)', 'description count mismatch: ' . $desc_count );
 
 			$w5 = array(
-				'Adds an Open-Editor button (admins) that opens the official WordPress editor in a window and syncs edits back.',
-				'Shows the official WordPress block editor embedded inside the article forms (default).',
+				'Adds an Open-Editor button (anyone who can edit the article) that opens the official WordPress editor in a window and syncs edits back.',
+				'Shows the official WordPress block editor embedded inside the article forms.',
 				'Uses the plain text field only — no rich editor packages are loaded.',
-				'Default: embed — chosen automatically until you change it here.',
+				'Default: official — chosen automatically until you change it here.',
 				'You can override at any time; the Rich editor checkbox must stay on for either mode.',
 			);
 			$w5_missing = array();

@@ -1956,7 +1956,7 @@ function b5_mode_editor_mode( string $project ): void {
 		return (string) ob_get_clean();
 	};
 
-	/* E-NORM — تطبيع ×3 على القارئين الحقيقيين: missing → embed (fail-closed)،
+	/* E-NORM — تطبيع ×3 على القارئين الحقيقيين: missing → official (fail-closed)،
 	 * الثلاثي يمر، الخارج عن القائمة → WP_Error من save() والقيمة تبقى،
 	 * وتعطيل rich_editor يطوي effective إلى off. */
 	unset( $GLOBALS['B5_OPTIONS'][ HAL_Frontend_Dashboard_Settings_Repository::OPTION_NAME ] );
@@ -1973,13 +1973,13 @@ function b5_mode_editor_mode( string $project ): void {
 	$invalid_save = HAL_Frontend_Dashboard_Settings_Repository::save( array( 'rich_editor_mode' => 'mirror' ) );
 	$norm_after_invalid = HAL_Frontend_Dashboard_Settings_Repository::get_rich_editor_mode();
 	b5_check( 'E-NORM-mode-normalize-x3-fail-closed',
-		'embed' === $norm_missing
+		'official' === $norm_missing
 			&& 'official' === $norm_official_raw && 'official' === $norm_official_eff
 			&& 'embed' === $norm_embed_raw
 			&& 'off' === $norm_off_raw && 'off' === $norm_off_eff
 			&& is_wp_error( $invalid_save ) && 'hal_settings_rich_editor_mode_invalid' === $invalid_save->get_error_code()
 			&& 'off' === $norm_after_invalid,
-		'the real repository normalize ×3: missing key → embed, the EDITOR_MODES trio passes raw+effective, out-of-list is a save()-level WP_Error with the stored value unchanged, and a disabled rich_editor folds effective to off',
+		'the real repository normalize ×3: missing key → official, the EDITOR_MODES trio passes raw+effective, out-of-list is a save()-level WP_Error with the stored value unchanged, and a disabled rich_editor folds effective to off',
 		"normalize deviated: missing={$norm_missing} official={$norm_official_raw}/{$norm_official_eff} embed={$norm_embed_raw} off={$norm_off_raw}/{$norm_off_eff} invalid=" . ( is_wp_error( $invalid_save ) ? $invalid_save->get_error_code() : 'NOT-ERROR' ) . " after={$norm_after_invalid}" );
 
 	/* E-NORM2 (v1.1.1): السيد rich_editor مطفأ يفرض off فوق الوضع المخزَّن
