@@ -1913,6 +1913,7 @@ function b5_mode_editor_mode( string $project ): void {
 		'manage_options'                => true,
 		'manage_hal_frontend_dashboard' => true, // Settings_Repository::CAPABILITY — the admin-handler gate.
 		'edit_posts'                    => true,
+		'edit_post'                     => true,
 		'edit_post_9'                   => true,
 		'publish_posts'                 => true,
 	);
@@ -2020,12 +2021,17 @@ function b5_mode_editor_mode( string $project ): void {
 
 	$official_editor = $render_posts( $editor_caps );
 	b5_check( 'E-OFFICIAL-EDITOR-holders-stay-open-no-button',
-		false === strpos( $official_editor, 'js-oeb-open' )
-			&& false === strpos( $official_editor, 'hossam-oeb-dialog' )
+		false !== strpos( $official_editor, 'class="hossam-oeb-btn js-oeb-open"' )
+			&& false !== strpos( $official_editor, 'data-oeb-post="9"' )
+			&& false !== strpos( $official_editor, 'target="_blank"' )
+			&& false !== strpos( $official_editor, '<dialog id="hossam-oeb-dialog"' )
+			&& false !== strpos( $official_editor, 'id="hossam-oeb-dialog-link"' )
+			&& false !== strpos( $official_editor, 'js-oeb-close' )
 			&& false !== strpos( $official_editor, 'id="hossam-rich-editor-new"' )
-			&& false !== strpos( $official_editor, 'id="hossam-rich-editor-edit"' ),
-		'official × non-admin: the button and dialog are absent from the DOM entirely while BOTH rich holders stay mounted (E2 — official never closes the holders on anyone)',
-		'official editor render deviated (button leaked or holders closed)' );
+			&& false !== strpos( $official_editor, 'id="hossam-rich-editor-edit"' )
+			&& false === strpos( $official_editor, 'hossam-oeb-gate-note' ),
+		'v1.2.0: official × non-admin (edit_post on the article): the OEB button with its payload and the native dialog (link+close) render for the article editor, the admin gateway note stays absent, and BOTH rich holders stay mounted',
+		'official editor render deviated (button/dialog missing, gate note leaked, or holders closed)' );
 
 	$set_mode( 'embed' );
 	$embed_admin = $render_posts( $admin_caps );
@@ -2092,19 +2098,30 @@ function b5_mode_editor_mode( string $project ): void {
 		'official × manage_options: update success carries the conditional oeb_url with the official editor link of the updated article',
 		'got ' . json_encode( $r ) );
 
-	b5_begin_case( array( 'title' => 'x' ), 3, true, $editor_caps );
-	$r          = b5_call_ajax( 'wp_ajax_hossam_create_article' );
-	$oeb_data   = b5_exit_data( $r );
-	$oeb_new_id = (int) ( $oeb_data['post_id'] ?? 0 );
+	$editor_caps_own = $editor_caps + array( 'edit_post' => true );
+	b5_begin_case( array( 'title' => 'x' ), 3, true, $editor_caps_own );
+	$r           = b5_call_ajax( 'wp_ajax_hossam_create_article' );
+	$oeb_data    = b5_exit_data( $r );
+	$oeb_new_id  = (int) ( $oeb_data['post_id'] ?? 0 );
 	b5_begin_case( array( 'post_id' => '9', 'title' => 'Newer' ), 3, true, $editor_caps );
 	b5_post( 9, 'post', 'publish', 3, 'Old' );
 	$r2        = b5_call_ajax( 'wp_ajax_hossam_update_article' );
 	$oeb_data2 = b5_exit_data( $r2 );
+	b5_begin_case( array( 'title' => 'x' ), 3, true, $editor_caps );
+	$r3          = b5_call_ajax( 'wp_ajax_hossam_create_article' );
+	$oeb_data3   = b5_exit_data( $r3 );
+	$oeb_new_id3 = (int) ( $oeb_data3['post_id'] ?? 0 );
 	b5_check( 'E-OEBURL-OFFICIAL-NON-ADMIN-field-absent',
-		b5_exit_is( $r, 200, true ) && $oeb_new_id >= 1 && ! array_key_exists( 'oeb_url', $oeb_data )
-			&& b5_exit_is( $r2, 200, true ) && ! array_key_exists( 'oeb_url', $oeb_data2 ),
-		'official × non-manager: create/update success contracts stay intact with the oeb_url field absent entirely',
-		'got ' . json_encode( $r ) . ' | ' . json_encode( $r2 ) );
+		b5_exit_is( $r, 200, true ) && $oeb_new_id >= 1
+			&& isset( $oeb_data['oeb_url'] )
+			&& false !== strpos( (string) $oeb_data['oeb_url'], 'post.php?post=' . $oeb_new_id . '&action=edit' )
+			&& b5_exit_is( $r2, 200, true )
+			&& isset( $oeb_data2['oeb_url'] )
+			&& false !== strpos( (string) $oeb_data2['oeb_url'], 'post.php?post=9&action=edit' )
+			&& b5_exit_is( $r3, 200, true ) && $oeb_new_id3 >= 1
+			&& ! array_key_exists( 'oeb_url', $oeb_data3 ),
+		'v1.2.0: official × non-admin: create/update success carry oeb_url (post.php?post={ID}&action=edit) when the user can edit the article (per-article edit_post; the create fixture models edit_post) and the field stays absent without edit_post',
+		'got ' . json_encode( $r ) . ' | ' . json_encode( $r2 ) . ' | ' . json_encode( $r3 ) );
 
 	$set_mode( 'embed' );
 	b5_begin_case( array( 'title' => 'x' ), 3, true, $admin_caps );

@@ -28,14 +28,17 @@
  *   5. Per-row translation buttons get the owner gate
  *      is_feature_enabled('wpml_translations') added — the source conditions
  *      (post permission and WPML status and languages) remain.
- *   6. v1.1.0 merge (row R23): an OEB button inside the articles-table
- *      actions cell — administrators (manage_options) × the official mode
- *      from get_effective_editor_mode() only; absent from the DOM entirely
- *      for non-admins. + one native <dialog> with no library inside the
- *      articles panel (status text + manual fallback link with the same
- *      editorUrl + a close button — the three OEB key texts R41 via
- *      hossam_t). + the two rich carriers become conditional on
- *      feature && 'off' !== mode — official keeps embed for non-admins.
+ *   6. v1.1.0 merge (row R23) + v1.2.0: an OEB button inside the
+ *      articles-table actions cell for any article editor (per-article
+ *      edit_post) × the official mode from get_effective_editor_mode()
+ *      only — the admin path keeps its button and admin tooltip; the
+ *      writer path carries the member button with no admin tooltip.
+ *      + one native <dialog> with no library inside the articles panel
+ *      (status text + manual fallback link with the same editorUrl + a
+ *      close button — the three OEB key texts R41 via hossam_t); the
+ *      admin gateway note inside it is administrators-only. + the two
+ *      rich carriers become conditional on feature && 'off' !== mode —
+ *      official keeps the accessible rich carriers mounted for every role.
  *      No new table column; the textarea remains the truth field.
  *
  * Explicit args: receives its variables from the shell via the Runtime
@@ -87,10 +90,11 @@ $posts_frontend_fallback = 'unavailable' !== $posts_frontend_admin['status']
 $hossam_rich_editor_feature = class_exists( 'HAL_Frontend_Dashboard_Settings_Repository' )
     && method_exists( 'HAL_Frontend_Dashboard_Settings_Repository', 'is_feature_enabled' )
     && HAL_Frontend_Dashboard_Settings_Repository::is_feature_enabled( 'rich_editor' );
-// v1.1.0 OEB (merge R23): the effective mode from get_effective_editor_mode()
-// only (R35) — off switches the two rich carriers off; official enables the
-// OEB button for administrators only and keeps the carriers for non-admins
-// (the owner guarantee for both accounts).
+// v1.1.0 OEB (merge R23) + v1.2.0: the effective mode from
+// get_effective_editor_mode() only (R35) — off switches the two rich
+// carriers off; official enables the OEB button for anyone who can edit
+// the article and keeps the rich carriers mounted for every role (the
+// owner guarantee for both accounts).
 $hossam_editor_mode = ( $hossam_rich_editor_feature
     && method_exists( 'HAL_Frontend_Dashboard_Settings_Repository', 'get_effective_editor_mode' ) )
     ? HAL_Frontend_Dashboard_Settings_Repository::get_effective_editor_mode()
@@ -715,7 +719,15 @@ $hossam_render_tags_card = function ( array $hossam_current_tags, array $hossam_
                     <?php else : ?>
                     <!-- v1.1.4 item 13 (the writer path): the author info for
                          the article and their site account — the author display
-                         name and their site link; zero action buttons. -->
+                         name and their site link. v1.2.0 OEB: the official
+                         editor open button for any article editor (per-article
+                         edit_post × official from get_effective_editor_mode());
+                         no admin tooltip. Text: i18n oeb_open (R41). -->
+                    <?php if ( $can_edit && 'official' === $hossam_editor_mode ) : ?>
+                    <div class="articles-tbl-actions">
+                      <a href="<?php echo esc_url( admin_url( 'post.php?post=' . $post_id . '&action=edit' ) ); ?>" target="_blank" rel="noopener" class="hossam-oeb-btn js-oeb-open" data-oeb-post="<?php echo esc_attr( $post_id ); ?>"><?php echo esc_html( hossam_t( 'Manual update' ) ); ?></a>
+                    </div>
+                    <?php endif; ?>
                     <div class="td-muted hossam-author-info">
                       <?php if ( $hossam_row_author_name ) : ?>
                       <span><?php echo esc_html( $hossam_row_author_name ); ?></span>
@@ -757,21 +769,25 @@ $hossam_render_tags_card = function ( array $hossam_current_tags, array $hossam_
         <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.2" style="margin:0 auto 8px"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></svg>
         <div><?php echo esc_html( hossam_t( 'No articles match the selected filters.' ) ); ?></div>
       </div>
-      <?php if ( current_user_can( 'manage_options' ) && 'official' === $hossam_editor_mode ) : ?>
-      <!-- v1.1.0 OEB (H1 §6-8/constraint 7 — merge R23): one native <dialog>
-           with no library, inside the existing articles panel. Status text:
+      <?php if ( 'official' === $hossam_editor_mode ) : ?>
+      <!-- v1.1.0 OEB (H1 §6-8/constraint 7 — merge R23) + v1.2.0: one native
+           <dialog> with no library, inside the existing articles panel
+           (the panel itself is gated by $sees_content). Status text:
            i18n oeb_dialog_status; the manual fallback link with the same
            editorUrl (JS fills it from data-oeb-post of the clicked button on
-           open); a close button. Its condition is the button's condition:
-           official × administrators only. -->
+           open); a close button. Its condition is official mode for any
+           article editor. -->
       <dialog id="hossam-oeb-dialog" class="hossam-oeb-dialog">
         <!-- v1.1.1 E1: the "Admin gateway" distinction line — new text in the
              __() pattern with the hal-frontend-dashboard domain (display
-             only; no logic, no new path). -->
+             only; no logic, no new path). v1.2.0: kept for administrators
+             only; the registered sources stay in the template (T14). -->
+        <?php if ( current_user_can( 'manage_options' ) ) : ?>
         <div class="hossam-oeb-gate-note">
           <span class="hossam-oeb-gate-chip"><?php echo esc_html( hossam_t( 'Admin gateway' ) ); ?></span>
           <span><?php echo esc_html( hossam_t( 'Opens the official editor in a separate tab — administrators only.' ) ); ?></span>
         </div>
+        <?php endif; ?>
         <div class="hossam-oeb-dialog-head"><?php echo esc_html( hossam_t( 'Manual update' ) ); ?></div>
         <p class="hossam-oeb-status" id="hossam-oeb-dialog-status"><?php echo esc_html( hossam_t( 'Checking for updates…' ) ); ?></p>
         <div class="hossam-oeb-actions">
