@@ -471,13 +471,13 @@ add_action( 'wp_ajax_hossam_create_article', function(): void {
     ] );
 
     $hossam_links = hossam_article_link_payload( $post_id );
-    // Row R38 (OEB/4 — H1 §6-6): oeb_url is a response field only in the success reply —
-    // no new endpoint. Conditioned on the effective mode official (its source
-    // get_effective_editor_mode() exclusively) × the unified predicate
-    // current_user_can('manage_options'); its value is the official editor link
-    // (post.php?post={ID}&action=edit) for the created field. When the condition is not met
-    // the field is absent (posts.js ignores the unknown) and the existing response contracts
-    // unchanged.
+    // Row R38 (OEB/4 — H1 §6-6; v1.2.0 open-to-editors): oeb_url is a response field only
+    // in the success reply — no new endpoint. Conditioned on the effective mode official
+    // (its source get_effective_editor_mode() exclusively) × the per-article predicate
+    // current_user_can('edit_post', $post_id) — anyone who can edit the article; its value
+    // is the official editor link (post.php?post={ID}&action=edit) for the created field.
+    // When the condition is not met the field is absent (posts.js ignores the unknown)
+    // and the existing response contracts unchanged. The adapter remains the server guard.
     $hossam_success = [
         'post_id'     => $post_id,
         'edit_url'    => add_query_arg( [ 'panel' => 'edit-article', 'post_id' => $post_id ], hossam_dashboard_url() ),
@@ -488,7 +488,7 @@ add_action( 'wp_ajax_hossam_create_article', function(): void {
         'language'    => function_exists('hossam_wpml_get_post_language') ? hossam_wpml_get_post_language( $post_id ) : '',
     ];
     if ( 'official' === HAL_Frontend_Dashboard_Settings_Repository::get_effective_editor_mode()
-        && current_user_can( 'manage_options' ) ) {
+        && current_user_can( 'edit_post', $post_id ) ) {
         $hossam_success['oeb_url'] = esc_url( admin_url( 'post.php?post=' . $post_id . '&action=edit' ) );
     }
     wp_send_json_success( $hossam_success );
@@ -588,17 +588,19 @@ add_action( 'wp_ajax_hossam_update_article', function(): void {
     ] );
 
     $hossam_links = hossam_article_link_payload( $post_id );
-    // Row R38 (OEB/4 — H1 §6-6): oeb_url is a response field only — same condition
-    // as create: effective mode official (from get_effective_editor_mode()
-    // exclusively) × manage_options; its value is the official editor link for the
+    // Row R38 (OEB/4 — H1 §6-6; v1.2.0 open-to-editors): oeb_url is a response field only —
+    // same condition as create: effective mode official (from get_effective_editor_mode()
+    // exclusively) × the per-article predicate current_user_can('edit_post', $post_id) —
+    // anyone who can edit the article; its value is the official editor link for the
     // updated article; otherwise the field is absent — existing response contracts unchanged.
+    // The adapter remains the server guard (per-article edit_post / unified 404 oracle).
     $hossam_success = [
         'post_id'     => $post_id,
         'view_url'    => $hossam_links['view_url'],
         'preview_url' => $hossam_links['preview_url'],
     ];
     if ( 'official' === HAL_Frontend_Dashboard_Settings_Repository::get_effective_editor_mode()
-        && current_user_can( 'manage_options' ) ) {
+        && current_user_can( 'edit_post', $post_id ) ) {
         $hossam_success['oeb_url'] = esc_url( admin_url( 'post.php?post=' . $post_id . '&action=edit' ) );
     }
     wp_send_json_success( $hossam_success );
