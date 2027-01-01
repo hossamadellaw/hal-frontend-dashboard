@@ -67,6 +67,9 @@ $GLOBALS['B2C_LOCALIZED']        = array();
 $GLOBALS['B2C_TEMPLATE_URI_CALLS'] = 0;
 $GLOBALS['B2C_REMOVED_ACTIONS']    = array();
 $GLOBALS['B2C_REDIR_TARGET']       = null;
+$GLOBALS['B2C_CAPS']               = array();
+$GLOBALS['B2C_LOGGED_IN']          = true;
+$GLOBALS['B2C_DOING_CRON']         = false;
 $GLOBALS['B2C_IS_DASHBOARD']       = false;
 $GLOBALS['B2C_ACTIVE_PLUGINS']     = array();
 $GLOBALS['B2C_USERS_BY_CAP']       = array();
@@ -326,13 +329,20 @@ if ( ! function_exists( 'get_role' ) ) {
 	}
 }
 if ( ! function_exists( 'current_user_can' ) ) {
-	function current_user_can( string $capability ): bool {
-		return false;
+	function current_user_can( string $capability, ...$args ): bool {
+		$caps = $GLOBALS['B2C_CAPS'] ?? array();
+		if ( isset( $args[0] ) ) {
+			$keyed = $capability . '_' . (string) $args[0];
+			if ( array_key_exists( $keyed, $caps ) ) {
+				return (bool) $caps[ $keyed ];
+			}
+		}
+		return (bool) ( $caps[ $capability ] ?? false );
 	}
 }
 if ( ! function_exists( 'is_user_logged_in' ) ) {
 	function is_user_logged_in(): bool {
-		return true;
+		return (bool) ( $GLOBALS['B2C_LOGGED_IN'] ?? true );
 	}
 }
 if ( ! function_exists( 'show_admin_bar' ) ) {
@@ -373,7 +383,7 @@ if ( ! function_exists( 'wp_doing_ajax' ) ) {
 }
 if ( ! function_exists( 'wp_doing_cron' ) ) {
 	function wp_doing_cron(): bool {
-		return false;
+		return (bool) ( $GLOBALS['B2C_DOING_CRON'] ?? false );
 	}
 }
 if ( ! function_exists( 'wp_enqueue_style' ) ) {
@@ -795,7 +805,169 @@ function b2c_run_health_ack( string $run_dir, bool $expect_ready ): void {
 	}
 }
 
-function b2c_contract_mode( string $mode, string $project ): void {
+/**
+ * v1.2.1: drive the real admin_init guard callback for one narrow
+ * article-editor allowlist case. Returns the expected outcome:
+ * 'allow' (no redirect, no exit) or 'redirect' (dashboard sentinel).
+ *
+ * @param string $case Guard case identifier.
+ * @return string 'allow'|'redirect'
+ */
+function b2c_setup_admin_init_guard_fixture( string $case ): string {
+	$GLOBALS['B2C_CAPS']         = array();
+	$GLOBALS['B2C_LOGGED_IN']    = true;
+	$GLOBALS['B2C_DOING_CRON']   = false;
+	$GLOBALS['B2C_REDIR_TARGET'] = null;
+
+	$post_8744                    = new WP_Post();
+	$post_8744->ID                = 8744;
+	$post_8744->post_type         = 'post';
+	$post_8744->post_status       = 'publish';
+	$page_88                      = new WP_Post();
+	$page_88->ID                  = 88;
+	$page_88->post_type           = 'page';
+	$page_88->post_status         = 'publish';
+	$attachment_8745              = new WP_Post();
+	$attachment_8745->ID          = 8745;
+	$attachment_8745->post_type   = 'attachment';
+	$attachment_8745->post_status = 'inherit';
+	$GLOBALS['B2C_POSTS']         = array( 8744 => $post_8744, 88 => $page_88, 8745 => $attachment_8745 );
+
+	unset( $GLOBALS['pagenow'] );
+	unset( $_SERVER['REQUEST_METHOD'] );
+	$_GET = array();
+
+	// Base positive editor screen: real wp-admin post.php GET edit for the user's own article.
+	$base = static function (): void {
+		$GLOBALS['pagenow']        = 'post.php';
+		$_SERVER['REQUEST_METHOD'] = 'GET';
+		$_GET                      = array( 'action' => 'edit', 'post' => '8744' );
+		$GLOBALS['B2C_CAPS']       = array( 'edit_post' => true );
+	};
+
+	if ( 'a1-own-article' === $case ) {
+		$base();
+		return 'allow';
+	}
+	if ( 'a2-own-article-query-extras' === $case ) {
+		$base();
+		$_GET['lang']          = 'ar';
+		$_GET['wpml_language'] = 'ar';
+		return 'allow';
+	}
+	if ( 'd9-administrator' === $case ) {
+		$base();
+		$GLOBALS['B2C_CAPS'] = array( 'manage_options' => true );
+		return 'allow';
+	}
+	if ( in_array( $case, array( 'd10-ajax', 'd10-cron', 'd10-autosave', 'd11-logged-out' ), true ) ) {
+		$GLOBALS['pagenow']        = 'edit.php';
+		$_SERVER['REQUEST_METHOD'] = 'GET';
+		$_GET                      = array( 'action' => 'edit', 'post' => '8744' );
+		if ( 'd10-ajax' === $case ) {
+			define( 'B2C_DOING_AJAX', true );
+		} elseif ( 'd10-cron' === $case ) {
+			$GLOBALS['B2C_DOING_CRON'] = true;
+		} elseif ( 'd10-autosave' === $case ) {
+			define( 'DOING_AUTOSAVE', true );
+		} else {
+			$GLOBALS['B2C_LOGGED_IN'] = false;
+		}
+		return 'allow';
+	}
+
+	// Negative cases start from the valid editor screen, then break one condition.
+	$base();
+	if ( preg_match( '/^d1-(edit|post-new|profile|upload|admin|async-upload)-php$/', $case, $path_match ) ) {
+		$GLOBALS['pagenow'] = $path_match[1] . '.php';
+		return 'redirect';
+	}
+	if ( 'd2-pagenow-missing' === $case ) {
+		unset( $GLOBALS['pagenow'] );
+		return 'redirect';
+	}
+	if ( 'd2-pagenow-array' === $case ) {
+		$GLOBALS['pagenow'] = array( 'post.php' );
+		return 'redirect';
+	}
+	if ( 'd3-method-post' === $case ) {
+		$_SERVER['REQUEST_METHOD'] = 'POST';
+		return 'redirect';
+	}
+	if ( 'd3-method-missing' === $case ) {
+		unset( $_SERVER['REQUEST_METHOD'] );
+		return 'redirect';
+	}
+	if ( 'd4-action-editpost' === $case ) {
+		$_GET['action'] = 'editpost';
+		return 'redirect';
+	}
+	if ( 'd4-action-trash' === $case ) {
+		$_GET['action'] = 'trash';
+		return 'redirect';
+	}
+	if ( 'd4-action-delete' === $case ) {
+		$_GET['action'] = 'delete';
+		return 'redirect';
+	}
+	if ( 'd4-action-missing' === $case ) {
+		unset( $_GET['action'] );
+		return 'redirect';
+	}
+	if ( 'd4-action-array' === $case ) {
+		$_GET['action'] = array( 'edit' );
+		return 'redirect';
+	}
+	if ( 'd5-post-missing' === $case ) {
+		unset( $_GET['post'] );
+		return 'redirect';
+	}
+	if ( 'd5-post-empty' === $case ) {
+		$_GET['post'] = '';
+		return 'redirect';
+	}
+	if ( 'd5-post-zero' === $case ) {
+		$_GET['post'] = '0';
+		return 'redirect';
+	}
+	if ( 'd5-post-negative' === $case ) {
+		$_GET['post'] = '-5';
+		return 'redirect';
+	}
+	if ( 'd5-post-nonnumeric' === $case ) {
+		$_GET['post'] = '12abc';
+		return 'redirect';
+	}
+	if ( 'd5-post-array' === $case ) {
+		$_GET['post'] = array( '8744' );
+		return 'redirect';
+	}
+	if ( 'd6-post-missing' === $case ) {
+		$_GET['post'] = '999999';
+		return 'redirect';
+	}
+	if ( 'd7-post-type-page' === $case ) {
+		$_GET['post'] = '88';
+		return 'redirect';
+	}
+	if ( 'd7-post-type-attachment' === $case ) {
+		$_GET['post'] = '8745';
+		return 'redirect';
+	}
+	if ( 'd8-author-other-post' === $case ) {
+		$GLOBALS['B2C_CAPS'] = array( 'edit_posts' => true, 'edit_post' => false );
+		return 'redirect';
+	}
+	if ( 'd8b-general-edit-posts-without-per-post-cap' === $case ) {
+		$GLOBALS['B2C_CAPS'] = array( 'edit_posts' => true, 'edit_post' => true, 'edit_post_8744' => false );
+		return 'redirect';
+	}
+
+	fwrite( STDERR, "Unknown admin_init guard case: {$case}\n" );
+	exit( 1 );
+}
+
+function b2c_contract_mode( string $mode, string $project, string $case = '' ): void {
 	$GLOBALS['B2C_PROJECT'] = $project;
 	$abspath = b2c_make_abspath_scaffold();
 
@@ -1067,6 +1239,48 @@ function b2c_contract_mode( string $mode, string $project ): void {
 			);
 			b2c_result_line( $mode );
 			// no fallthrough
+
+		case 'admin-init-editor-screen':
+			// v1.2.1: narrow fail-closed admin_init allowlist for the article editor screen.
+			b2c_define_release_constants( $abspath, $project );
+			$guard_label  = 'admin-init-editor-screen-' . $case;
+			$guard_expect = b2c_setup_admin_init_guard_fixture( $case );
+			require $project . DIRECTORY_SEPARATOR . 'runtime' . DIRECTORY_SEPARATOR . 'core' . DIRECTORY_SEPARATOR . 'setup.php';
+			if ( 'redirect' === $guard_expect ) {
+				$GLOBALS['B2C_GUARD_DONE'] = false;
+				register_shutdown_function( static function () use ( $guard_label ): void {
+					if ( true === ( $GLOBALS['B2C_GUARD_DONE'] ?? false ) ) {
+						return;
+					}
+					b2c_check(
+						'U2-ADMIN-GUARD-' . strtoupper( $guard_label ),
+						'https://example.test/dashboard-url-sentinel/' === $GLOBALS['B2C_REDIR_TARGET'],
+						'admin_init guard redirects and exits for ' . $guard_label,
+						'expected wp_redirect to the dashboard sentinel; got ' . var_export( $GLOBALS['B2C_REDIR_TARGET'], true )
+					);
+					b2c_result_line( $guard_label );
+				} );
+				b2c_invoke( 'admin_init' );
+				$GLOBALS['B2C_GUARD_DONE'] = true;
+				b2c_check(
+					'U2-ADMIN-GUARD-' . strtoupper( $guard_label ),
+					false,
+					'admin_init guard redirects and exits for ' . $guard_label,
+					'expected a redirect and exit; the guard allowed the request'
+				);
+				b2c_result_line( $guard_label );
+				// no fallthrough
+			}
+			// Allow cases must return without redirect or exit.
+			b2c_invoke( 'admin_init' );
+			b2c_check(
+				'U2-ADMIN-GUARD-' . strtoupper( $guard_label ),
+				null === $GLOBALS['B2C_REDIR_TARGET'],
+				'admin_init guard allows ' . $guard_label . ' without redirect or exit',
+				'expected no redirect for ' . $guard_label . '; got ' . var_export( $GLOBALS['B2C_REDIR_TARGET'], true )
+			);
+			b2c_result_line( $guard_label );
+			// no fallthrough
 	}
 
 	fwrite( STDERR, "Unknown B2C mode: {$mode}\n" );
@@ -1079,13 +1293,21 @@ function b2c_contract_mode( string $mode, string $project ): void {
  * ownership contract (B2-03).
  * ──────────────────────────────────────────────────────────────── */
 
-function b2c_run_subprocess( string $mode ): array {
+function b2c_run_subprocess( string $mode, string $case = '' ): array {
 	$php    = PHP_BINARY;
 	$script = __FILE__;
+	$cmd    = array( $php, $script, $mode );
+	if ( '' !== $case ) {
+		$cmd[] = $case;
+	}
 	$descriptors = array( 0 => array( 'pipe', 'r' ), 1 => array( 'pipe', 'w' ), 2 => array( 'pipe', 'w' ) );
-	$proc = proc_open( array( $php, $script, $mode ), $descriptors, $pipes );
+	$proc = proc_open( $cmd, $descriptors, $pipes );
 	if ( ! is_resource( $proc ) ) {
-		$proc = proc_open( escapeshellarg( $php ) . ' ' . escapeshellarg( $script ) . ' ' . escapeshellarg( $mode ), $descriptors, $pipes );
+		$cmdline = escapeshellarg( $php ) . ' ' . escapeshellarg( $script ) . ' ' . escapeshellarg( $mode );
+		if ( '' !== $case ) {
+			$cmdline .= ' ' . escapeshellarg( $case );
+		}
+		$proc = proc_open( $cmdline, $descriptors, $pipes );
 		if ( ! is_resource( $proc ) ) {
 			return array( 'code' => -1, 'stdout' => '', 'stderr' => 'proc_open failed' );
 		}
@@ -1109,6 +1331,19 @@ function b2c_assert_mode( string $mode, int $expected_code ): void {
 	);
 }
 
+function b2c_assert_guard_case( string $case, int $expected_code = 0 ): void {
+	$mode  = 'admin-init-editor-screen';
+	$label = $mode . '-' . $case;
+	$run   = b2c_run_subprocess( $mode, $case );
+	$ok    = $expected_code === $run['code'] && false !== strpos( $run['stdout'], 'B2C-VERDICT ' . $label . ' ALL-ASSERTIONS-HELD' );
+	b2c_check(
+		'GUARD-' . strtoupper( $case ),
+		$ok,
+		'admin_init guard case ' . $case . ' held its assertion (exit ' . $expected_code . ')',
+		'guard case ' . $case . ' failed — exit ' . $run['code'] . '; stdout: ' . trim( implode( ' | ', array_slice( explode( PHP_EOL, trim( $run['stdout'] ) ), -2 ) ) ) . '; stderr: ' . trim( $run['stderr'] )
+	);
+}
+
 function b2c_main( string $project ): void {
 	// ── Part 1: contract subprocesses (real bootstrap + real Health_Check).
 	b2c_assert_mode( 'contract-none', 0 );
@@ -1124,6 +1359,45 @@ function b2c_main( string $project ): void {
 	b2c_assert_mode( 'profile-valid', 0 );
 	b2c_assert_mode( 'admin-init-redirect', 0 );
 	b2c_assert_mode( 'admin-init-guards', 0 );
+
+	// v1.2.1: narrow fail-closed admin_init allowlist for the article editor screen.
+	foreach ( array(
+		'a1-own-article',
+		'a2-own-article-query-extras',
+		'd9-administrator',
+		'd10-ajax',
+		'd10-cron',
+		'd10-autosave',
+		'd11-logged-out',
+		'd1-edit-php',
+		'd1-post-new-php',
+		'd1-profile-php',
+		'd1-upload-php',
+		'd1-admin-php',
+		'd1-async-upload-php',
+		'd2-pagenow-missing',
+		'd2-pagenow-array',
+		'd3-method-post',
+		'd3-method-missing',
+		'd4-action-editpost',
+		'd4-action-trash',
+		'd4-action-delete',
+		'd4-action-missing',
+		'd4-action-array',
+		'd5-post-missing',
+		'd5-post-empty',
+		'd5-post-zero',
+		'd5-post-negative',
+		'd5-post-nonnumeric',
+		'd5-post-array',
+		'd6-post-missing',
+		'd7-post-type-page',
+		'd7-post-type-attachment',
+		'd8-author-other-post',
+		'd8b-general-edit-posts-without-per-post-cap',
+	) as $b2c_guard_case ) {
+		b2c_assert_guard_case( $b2c_guard_case );
+	}
 
 	// ── Part 2: in-process behavior of the real core files (U2 + B2-03).
 	define( 'ABSPATH', b2c_make_abspath_scaffold() );
@@ -1544,9 +1818,10 @@ function b2c_main( string $project ): void {
 
 /* ── Dispatch ── */
 $b2c_mode = isset( $argv[1] ) ? (string) $argv[1] : 'main';
+$b2c_case = isset( $argv[2] ) ? (string) $argv[2] : '';
 $b2c_project = dirname( __DIR__, 2 );
 if ( 'main' !== $b2c_mode ) {
-	b2c_contract_mode( $b2c_mode, $b2c_project );
+	b2c_contract_mode( $b2c_mode, $b2c_project, $b2c_case );
 	exit( 1 );
 }
 b2c_main( $b2c_project );

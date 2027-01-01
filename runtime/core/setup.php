@@ -565,6 +565,7 @@ add_action( 'init', function(): void {
 } );
 
 add_action( 'admin_init', function(): void {
+    global $pagenow;
     if (
         is_user_logged_in()
         && ! current_user_can('manage_options')
@@ -572,8 +573,27 @@ add_action( 'admin_init', function(): void {
         && ! wp_doing_cron()
         && ! ( defined('DOING_AUTOSAVE') && DOING_AUTOSAVE )
     ) {
-        wp_redirect( hossam_dashboard_url() );
-        exit;
+        // v1.2.1: narrow fail-closed allowlist for the article editor screen.
+        $allowed_editor_screen = false;
+        if (
+            isset( $pagenow ) && 'post.php' === $pagenow
+            && isset( $_SERVER['REQUEST_METHOD'] ) && 'GET' === $_SERVER['REQUEST_METHOD']
+            && isset( $_GET['action'], $_GET['post'] )
+            && 'edit' === $_GET['action']
+            && is_string( $_GET['post'] )
+            && ctype_digit( $_GET['post'] )
+            && (int) $_GET['post'] > 0
+        ) {
+            $post_id = (int) $_GET['post'];
+            $post    = get_post( $post_id );
+            if ( $post instanceof WP_Post && 'post' === $post->post_type && current_user_can( 'edit_post', $post_id ) ) {
+                $allowed_editor_screen = true;
+            }
+        }
+        if ( ! $allowed_editor_screen ) {
+            wp_redirect( hossam_dashboard_url() );
+            exit;
+        }
     }
 } );
 
